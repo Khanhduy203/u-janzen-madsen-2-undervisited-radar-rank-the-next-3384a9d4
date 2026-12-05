@@ -6,10 +6,14 @@
 
 Entry for the [make.fun bounty](https://make.fun/bounty/u-janzen-madsen-2-undervisited-radar-rank-the-next-3384a9d4): rank the eligible games (under 25,000 visits) likeliest to pass 100,000 visits within 30 days.
 
-## Approach
+## How the radar decides
 
-- Week kind is inferred from the platform drift (median log-slope of established games) and the fraction of strong growers among eligible games. List length follows the kind: quiet 3, normal 6, viral 10, and an empty list when nothing is expected to break out.
-- Each eligible game gets 77 features: recent level, log-growth slopes over several windows, spike shape and residual noise, favorites/session staying-power, age, platform drift, and 30-day decay-projection features.
-- Ranking is a rank-average ensemble of ridge regression on the log future-visits ratio, logistic regression on breakout, and gradient-boosted depth-2 trees, all fitted offline on the 12 public practice snapshots and embedded as constants in `main.ts`.
+The forecaster first reads the mood of the whole platform. Established titles reveal whether traffic is generally rising or fading, while the share of eligible titles already growing strongly hints at how many breakouts a snapshot can plausibly contain. That context sets the answer length: three names in a quiet snapshot, six in an ordinary one, ten when conditions look viral, and none at all when the expected outcome is that nobody crosses the line.
 
-`main.ts` is Node.js standard library only, deterministic, and reads every `*.in` file in `MAKEFUN_INPUT_DIR` (default `/input`), writing `<id>.out` JSON answers to `MAKEFUN_OUTPUT_DIR` (default `/output`).
+For every game still below the eligibility ceiling, the code builds a 77-number portrait. It covers where daily visits sit now, how fast they have climbed over short and longer stretches, whether the curve is bending or merely noisy, how spiky the best day looks against a typical day, and whether favorites and session length suggest players stick around. Age, the platform-wide drift, and several forward projections — each letting today's growth fade toward that drift at a different speed — complete the portrait.
+
+Three models then score the same portrait from different angles: a ridge model predicting the log ratio of future to current visits, a logistic model estimating breakout odds, and a small gradient-boosted forest of depth-two trees. Their raw scores live on incompatible scales, so each model is converted to ranks before the three are averaged; the highest combined rank wins. All fitted numbers were learned offline from the twelve public practice snapshots and ship as constants inside `main.ts`, so a run needs no training data and no network.
+
+## Running it
+
+`main.ts` uses only the Node.js standard library and is fully deterministic. Point `MAKEFUN_INPUT_DIR` at a folder of `*.in` snapshots (it defaults to `/input`) and `MAKEFUN_OUTPUT_DIR` at where answers should land (default `/output`). Each input produces a matching `<id>.out` file containing JSON with a single `ranked` array of game ids, strongest breakout candidate first; an unreadable snapshot simply yields an empty ranking rather than aborting the batch.
